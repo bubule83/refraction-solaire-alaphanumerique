@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cadran solaire alphanumérique – cylindre 14 segments</title>
+<style>
+:root{--bg:#eef1f4;--ink:#1b2430;--mut:#5a6675;--line:#c9d1da;--sun:#d99200;--slit:#1f5fbf;--card:#fff}
+@media (prefers-color-scheme:dark){:root{--bg:#14181e;--ink:#e6ebf1;--mut:#97a3b2;--line:#2c3541;--sun:#f0b030;--slit:#6fa3ff;--card:#1b2129}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,-apple-system,Segoe UI,sans-serif}
+main{max-width:900px;margin:0 auto;padding:24px 16px 60px}
+h1,h2{font-family:ui-serif,Georgia,serif;line-height:1.2}
+h1{font-size:1.9rem;margin:.2em 0}
+h2{font-size:1.3rem;margin:1.8em 0 .4em;border-bottom:2px solid var(--sun);padding-bottom:4px}
+p,li{max-width:70ch}
+.card{background:var(--card);border:1px solid var(--line);padding:14px;margin:12px 0}
+label{display:inline-block;margin:4px 14px 4px 0;font-size:.9rem;color:var(--mut)}
+input,textarea,button{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);padding:6px 8px}
+input[type=number]{width:90px}
+textarea{width:100%;font-family:ui-monospace,Consolas,monospace}
+button{cursor:pointer;background:var(--sun);color:#1b1400;border-color:var(--sun);font-weight:600}
+button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--slit);outline-offset:1px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;font-size:.85rem;width:100%}
+td,th{border-bottom:1px solid var(--line);padding:3px 8px;text-align:right}
+th:first-child,td:first-child{text-align:left}
+.note{color:var(--mut);font-size:.9rem}
+svg text{fill:var(--mut)}
+</style>
+</head>
+<body>
+<main>
+<h1>Cadran solaire alphanumérique</h1>
+<p class="note">Cylindre à fentes, 14 segments par caractère, entièrement solaire. Prototype pour Toulon.</p>
+
+<h2>Synthèse</h2>
+<p><strong>Hines, 1984.</strong> Premier cadran solaire numérique connu : un cylindre à fentes envoie la lumière du soleil dans des fibres optiques, qui éclairent des chiffres à sept segments. Prototype en 1984, brevet en 1988. Les plans sont publiés sur hineslab.com.</p>
+<p><strong>Mojoptix, 2015.</strong> Autre principe : aucune fibre, un seul objet percé de trous dont l'ombre dessine les chiffres. Modèle OpenSCAD imprimable en 3D, export SVG possible pour la découpe laser.</p>
+<p><strong>Customizable Shadow Display.</strong> Descendant du principe à ombres, paramétrable : on saisit le texte à afficher pour chaque créneau, y compris des lettres.</p>
+<p class="note">Un précurseur européen des années 60 a été évoqué, mais je n'ai trouvé aucune source qui le confirme.</p>
+
+<h2>Notre variante</h2>
+<p>On reprend l'idée de Hines, mais avec des afficheurs à <strong>14 segments</strong> pour dessiner lettres et chiffres. Chaque segment a sa fibre optique, et chaque fibre sa rangée de fentes dans le cylindre. Quand le soleil passe devant une fente, le segment s'allume. Une fente est donc placée à la fois selon la position du soleil à l'heure voulue et selon le segment à allumer.</p>
+<ul>
+<li>Un créneau toutes les 30 minutes, un message par créneau.</li>
+<li>Message fixe : le cylindre est percé une fois pour toutes. Pour changer de message, on change de cylindre.</li>
+<li>Premiers essais sur carton, puis matériau opaque noir mat.</li>
+</ul>
+
+<h2>Générateur</h2>
+<div class="card">
+<label>Latitude <input id="lat" type="number" step="0.01" value="43.12"></label>
+<label>Date <input id="date" type="date"></label>
+<label>Début (heure solaire) <input id="start" type="number" step="0.5" value="9"></label>
+<label>Rayon cylindre (mm) <input id="R" type="number" value="60"></label>
+<label>Hauteur d'une rangée (mm) <input id="rowH" type="number" step="0.5" value="3"></label>
+<label>Largeur fente (mm) <input id="slitW" type="number" step="0.5" value="2"></label>
+<p class="note" style="margin:6px 0">Un message par ligne, un créneau de 30 minutes par ligne. Lettres A-Z, chiffres, espace, tiret et deux-points.</p>
+<textarea id="msg" rows="6">6123
+1430
+TLN
+TGV</textarea>
+<p><button id="go">Calculer</button> <button id="exp">Télécharger le SVG</button></p>
+<p id="info" class="note"></p>
+</div>
+
+<h2>Aperçu de l'affichage</h2>
+<div class="card">
+<label>Créneau <input id="slot" type="range" min="0" max="0" value="0"></label> <span id="slotlbl"></span>
+<div class="scroll"><svg id="disp" height="90"></svg></div>
+</div>
+
+<h2>Cylindre déroulé</h2>
+<div class="card scroll"><svg id="sheet"></svg></div>
+<p class="note">Chaque colonne de fentes correspond à un créneau, chaque ligne à un segment (14 par caractère). Enrouler la feuille, puis relier chaque ligne à son segment par une fibre.</p>
+
+<h2>Position du soleil</h2>
+<div class="card scroll"><table id="tbl"></table></div>
+<p class="note">Calcul simplifié en heure solaire vraie : pas de correction de l'équation du temps ni du fuseau. À affiner avant une vraie fabrication. Créneaux sans fente quand le soleil est à moins de 5° de hauteur.</p>
+</main>
+
+<script>
+const SEG=['A','B','C','D','E','F','G1','G2','H','I','J','K','L','M'];
+const LINES={A:[6,5,34,5],B:[36,7,36,32],C:[36,38,36,63],D:[6,65,34,65],E:[4,38,4,63],F:[4,7,4,32],G1:[6,35,18,35],G2:[22,35,34,35],H:[8,9,17,30],I:[20,7,20,31],J:[32,9,23,30],K:[8,61,17,40],L:[20,39,20,63],M:[32,61,23,40]};
+const FONT={
+' ':'','-':'G1 G2',':':'I L',
+'0':'A B C D E F','1':'B C','2':'A B G1 G2 E D','3':'A B G2 C D','4':'F G1 G2 B C','5':'A F G1 G2 C D','6':'A F G1 G2 E C D','7':'A B C','8':'A B C D E F G1 G2','9':'A B C D F G1 G2',
+'A':'A B C E F G1 G2','B':'A B C D I L G2','C':'A D E F','D':'A B C D I L','E':'A D E F G1','F':'A E F G1','G':'A C D E F G2','H':'B C E F G1 G2','I':'A D I L','J':'B C D E','K':'E F G1 J M','L':'D E F','M':'B C E F H J','N':'B C E F H M','O':'A B C D E F','P':'A B E F G1 G2','Q':'A B C D E F M','R':'A B E F G1 G2 M','S':'A C D F G1 G2','T':'A I L','U':'B C D E F','V':'E F J K','W':'B C E F K M','X':'H J K M','Y':'H J L','Z':'A D J K'
+};
+const rad=Math.PI/180, $=id=>document.getElementById(id);
+$('date').valueAsDate=new Date();
+let data=null;
+
+function sun(lat,jour,h){
+ const dec=23.44*Math.sin(rad*360/365*(jour-81));
+ const H=15*(h-12);
+ const sinA=Math.sin(rad*lat)*Math.sin(rad*dec)+Math.cos(rad*lat)*Math.cos(rad*dec)*Math.cos(rad*H);
+ const alt=Math.asin(sinA)/rad;
+ const az=Math.atan2(Math.sin(rad*H),Math.cos(rad*H)*Math.sin(rad*lat)-Math.tan(rad*dec)*Math.cos(rad*lat))/rad;
+ return {alt,az};
+}
+function segs(ch){const s=FONT[ch];return s===undefined?[]:(s?s.split(' '):[]);}
+
+function calc(){
+ const lat=+$('lat').value,R=+$('R').value,rowH=+$('rowH').value,slitW=+$('slitW').value,h0=+$('start').value;
+ const d=new Date($('date').value||Date.now());
+ const jour=Math.floor((d-new Date(d.getFullYear(),0,0))/864e5);
+ const msgs=$('msg').value.split('\n').map(s=>s.toUpperCase());
+ const nch=Math.max(1,...msgs.map(s=>s.length));
+ const slots=msgs.map((m,k)=>{const h=h0+k*0.5;const s=sun(lat,jour,h);return {m,h,alt:s.alt,az:s.az};});
+ const az0=slots[0].az;
+ slots.forEach(s=>{s.x=R*(s.az-az0)*rad;});
+ const width=Math.max(...slots.map(s=>s.x))+40, height=nch*14*rowH+20;
+ data={slots,nch,rowH,slitW,R,width,height};
+ $('slot').max=slots.length-1;$('slot').value=0;
+ $('info').textContent=slots.length+' créneaux, '+nch+' caractères, feuille de '+width.toFixed(0)+' × '+(nch*14*rowH).toFixed(0)+' mm.';
+ drawSheet();drawDisp();table();
+}
+
+function holes(){
+ const out=[];
+ data.slots.forEach((s,k)=>{
+  if(s.alt<5)return;
+  for(let c=0;c<data.nch;c++){
+   const ch=s.m[c]||' ';
+   segs(ch).forEach(g=>{
+    const r=c*14+SEG.indexOf(g);
+    out.push({x:20+s.x,y:10+r*data.rowH,k});
+   });
+  }
+ });
+ return out;
+}
+
+function sheetSVG(withText){
+ const {width,height,rowH,slitW}=data;
+ let s='<rect x="0" y="0" width="'+width+'" height="'+height+'" fill="none" stroke="#d00" stroke-width="0.3"/>';
+ holes().forEach(h=>{s+='<rect x="'+(h.x-slitW/2).toFixed(2)+'" y="'+(h.y+0.4).toFixed(2)+'" width="'+slitW+'" height="'+(rowH-0.8).toFixed(2)+'" fill="none" stroke="#1f5fbf" stroke-width="0.3"/>';});
+ if(withText){for(let r=0;r<data.nch*14;r++){s+='<text x="2" y="'+(10+r*rowH+rowH*0.75).toFixed(1)+'" font-size="'+(rowH*0.6).toFixed(1)+'">'+SEG[r%14]+(r%14===0?(' c'+(Math.floor(r/14)+1)):'')+'</text>';}}
+ return s;
+}
+function drawSheet(){
+ const sv=$('sheet');const w=data.width,h=data.height;
+ sv.setAttribute('viewBox','0 0 '+w+' '+h);sv.setAttribute('width',Math.max(w*3,300));sv.setAttribute('height',h*3);
+ sv.innerHTML=sheetSVG(true).replace(/#1f5fbf/g,'var(--slit)').replace(/#d00/g,'var(--sun)');
+}
+function drawDisp(){
+ const k=+$('slot').value,s=data.slots[k];
+ $('slotlbl').textContent='heure solaire '+s.h.toFixed(1)+' – hauteur '+s.alt.toFixed(0)+'°';
+ let h='';
+ for(let c=0;c<data.nch;c++){
+  const ch=s.m[c]||' ';const on=s.alt>=5?segs(ch):[];
+  h+='<g transform="translate('+(c*48+4)+',8)">';
+  SEG.forEach(g=>{const l=LINES[g];h+='<line x1="'+l[0]+'" y1="'+l[1]+'" x2="'+l[2]+'" y2="'+l[3]+'" stroke-linecap="round" stroke-width="3" stroke="'+(on.includes(g)?'var(--sun)':'var(--line)')+'"/>';});
+  h+='</g>';
+ }
+ $('disp').setAttribute('width',data.nch*48+8);$('disp').innerHTML=h;
+}
+function table(){
+ let t='<tr><th>Créneau</th><th>Heure solaire</th><th>Hauteur °</th><th>Azimut °</th><th>Position x (mm)</th></tr>';
+ data.slots.forEach((s,k)=>{t+='<tr><td>'+(k+1)+' – '+(s.m||'(vide)')+'</td><td>'+s.h.toFixed(1)+'</td><td>'+s.alt.toFixed(1)+'</td><td>'+s.az.toFixed(1)+'</td><td>'+s.x.toFixed(1)+'</td></tr>';});
+ $('tbl').innerHTML=t;
+}
+function exporter(){
+ if(!data)calc();
+ const svg='<svg xmlns="http://www.w3.org/2000/svg" width="'+data.width+'mm" height="'+data.height+'mm" viewBox="0 0 '+data.width+' '+data.height+'">'+sheetSVG(false)+'</svg>';
+ const a=document.createElement('a');
+ a.href=URL.createObjectURL(new Blob([svg],{type:'image/svg+xml'}));
+ a.download='cylindre_14_segments.svg';a.click();
+}
+$('go').onclick=calc;$('exp').onclick=exporter;$('slot').oninput=drawDisp;
+calc();
+</script>
+</body>
+</html>
